@@ -1,59 +1,71 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Abono API
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Laravel REST API mobilajai lietotnei **Abonementu sekotājs (Abono)**. Lietotne palīdz sekot līdzi regulārajiem maksājumiem par abonementiem un laikus atgādina par tuvojošos norakstīšanu.
 
-## About Laravel
+Lietotnes (Flutter) repozitorijs: https://github.com/edijssenbergs/finansulietotne
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Tehnoloģijas
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- PHP 8.2, Laravel 12
+- MySQL (datubāze `abono`)
+- Laravel Sanctum (autentifikācija ar bearer tokeniem)
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Palaišana lokāli
 
-## Learning Laravel
+1. Instalē atkarības: `composer install`
+2. Izveido konfigurāciju: nokopē `.env.example` uz `.env` un izpildi `php artisan key:generate`
+3. MySQL (piemēram, XAMPP) izveido datubāzi `abono` un `.env` failā norādi savienojumu (`DB_DATABASE=abono`, `DB_USERNAME`, `DB_PASSWORD`)
+4. Izveido tabulas: `php artisan migrate`
+5. Palaid serveri: `php artisan serve` (API būs pieejams `http://127.0.0.1:8000/api`)
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+Faili `.env` un mape `vendor` netiek glabāti repozitorijā.
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## API pieejas punkti
 
-## Laravel Sponsors
+Publiskie:
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+| Metode | Ceļš | Apraksts |
+|---|---|---|
+| POST | `/api/register` | Reģistrācija (e-pasts, parole, paroles apstiprinājums) |
+| POST | `/api/login` | Pieteikšanās, atgriež tokenu |
+| POST | `/api/forgot-password` | Nosūta 6 ciparu paroles atjaunošanas kodu uz e-pastu |
+| POST | `/api/reset-password` | Nomaina paroli ar kodu (kods derīgs 30 minūtes) |
 
-### Premium Partners
+Ar pieteikšanos (`Authorization: Bearer <token>`):
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+| Metode | Ceļš | Apraksts |
+|---|---|---|
+| POST | `/api/logout` | Izrakstīšanās |
+| GET | `/api/user` | Pašreizējais lietotājs |
+| GET | `/api/subscriptions` | Sava abonementu saraksts |
+| POST | `/api/subscriptions` | Pievienot abonementu |
+| GET | `/api/subscriptions/{id}` | Viens abonements |
+| PUT | `/api/subscriptions/{id}` | Rediģēt abonementu |
+| DELETE | `/api/subscriptions/{id}` | Dzēst abonementu |
+| GET | `/api/account/export` | Lejupielādēt savus datus (JSON) |
+| DELETE | `/api/account` | Dzēst kontu un visus datus |
 
-## Contributing
+Lietotājs redz un maina tikai savus abonementus.
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## E-pasta atgādinājumi
 
-## Code of Conduct
+Komanda `php artisan subscriptions:send-reminders` nosūta e-pastu par abonementiem, kuriem norakstīšanas datums pienāk pēc lietotāja izvēlētā dienu skaita (1, 3, 7 vai 14 dienas iepriekš).
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+- Plānotājs to palaiž katru dienu plkst. 9:00 (`routes/console.php`).
+- Lokāli plānotāju var palaist ar `php artisan schedule:work`.
+- Īstā serverī jāpievieno sistēmas laika plānotājs: `* * * * * php artisan schedule:run`.
+- Izstrādes laikā e-pasti netiek sūtīti, bet tiek rakstīti žurnālā `storage/logs/laravel.log` (`MAIL_MAILER=log`).
 
-## Security Vulnerabilities
+## Testi
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```
+php artisan test
+```
 
-## License
+Testi izmanto atmiņas datubāzi (SQLite), tāpēc īstie dati netiek aiztikti. Tie pārbauda reģistrāciju, pieteikšanos, abonementu darbības, citu lietotāju datu aizsardzību, datu eksportu, konta dzēšanu un paroles atjaunošanu.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## Datu aizsardzība (VDAR)
+
+- Lietotājs var lejupielādēt savus datus (`/api/account/export`).
+- Lietotājs var dzēst kontu, un kopā ar to tiek dzēsti visi viņa abonementi (`/api/account`).
+- Paroles tiek glabātas šifrētas, paroles atjaunošanas kodi datubāzē tiek glabāti tikai šifrētā veidā.
