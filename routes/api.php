@@ -21,6 +21,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', fn (Request $request) => $request->user());
 
     Route::get('/account/export', [AccountController::class, 'export']);
+    Route::put('/account/email', [AccountController::class, 'updateEmail']);
+    Route::put('/account/password', [AccountController::class, 'updatePassword']);
     Route::delete('/account', [AccountController::class, 'destroy']);
 
     Route::apiResource('subscriptions', SubscriptionController::class);
