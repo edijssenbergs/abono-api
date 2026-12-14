@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\InboxController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\SubscriptionController;
 use Illuminate\Http\Request;
@@ -24,6 +25,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/account/email', [AccountController::class, 'updateEmail']);
     Route::put('/account/password', [AccountController::class, 'updatePassword']);
     Route::delete('/account', [AccountController::class, 'destroy']);
+
+    // Personīgā adrese e-pasta ieteikumiem
+    Route::get('/inbox', [InboxController::class, 'show']);
 
     Route::apiResource('subscriptions', SubscriptionController::class);
 });
