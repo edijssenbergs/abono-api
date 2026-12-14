@@ -257,10 +257,18 @@ class SubscriptionEmailParser
 
     // ---- summa ----
 
+    // Vispirms meklē eiro summas, un tikai ja to nav, dolārus/mārciņas (skaitlis tiek saglabāts bez pārrēķina)
     private function findAmount(string $text): ?float
     {
+        return $this->findAmountIn($text, '€|\bEUR\b', '\beuro?\b')
+            ?? $this->findAmountIn($text, '\$|\bUSD\b|£|\bGBP\b', '');
+    }
+
+    private function findAmountIn(string $text, string $symbols, string $words): ?float
+    {
         $num = '\d+(?:[.,]\d{3})*(?:[.,]\d{1,2})?';
-        $pattern = '/(?:(?:€|\bEUR\b)\s*(' . $num . ')|(' . $num . ')\s*(?:€|\bEUR\b|\beuro?\b))/iu';
+        $after = $words === '' ? $symbols : $symbols . '|' . $words;
+        $pattern = '/(?:(?:' . $symbols . ')\s*(' . $num . ')|(' . $num . ')\s*(?:' . $after . '))/iu';
 
         if (!preg_match_all($pattern, $text, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
             return null;
@@ -343,7 +351,8 @@ class SubscriptionEmailParser
 
         $patterns = [
             // 10.01.2027, 10/01/2027, 10-01-2027
-            ['/\b(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})\b/', fn ($m) => [$m[3], $m[2], $m[1]]],
+            ['/\b(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})\b/',
+                fn ($m) => (int) $m[2] > 12 ? [$m[3], $m[1], $m[2]] : [$m[3], $m[2], $m[1]]],
             // 2027-01-10
             ['/\b(\d{4})-(\d{2})-(\d{2})\b/', fn ($m) => [$m[1], $m[2], $m[3]]],
             // 10 January 2027, 10. janvāris 2027
