@@ -65,11 +65,11 @@ class SubscriptionEmailParser
         $sender = $origFrom ?? $from;
         $title = $origSubject ?? $subject;
 
-
-                // Ja pārsūtīšanas galvenes nav atrastas, mēģinām atpazīt pakalpojumu pēc teksta
-        $name = ($origFrom === null ? $this->nameFromText($title . "\n" . $text) : null)
+        $name = $this->nameFromLineItem($text)
+            ?? ($origFrom === null ? $this->nameFromText($title . "\n" . $text) : null)
             ?? $this->nameFromSender($sender)
             ?? $this->nameFromSubject($title);
+
         return [
             'name' => $name,
             'amount' => $this->findAmount($text),
@@ -149,7 +149,7 @@ class SubscriptionEmailParser
     private function nameFromSender(string $sender): ?string
     {
         $email = $this->emailOf($sender);
-        $display = trim(preg_replace('/<[^>]*>/', '', $sender), " \t\"'");
+        $display = $this->cleanDisplayName($sender);
 
         if ($email) {
             $labels = explode('.', substr(strrchr($email, '@'), 1));
@@ -160,7 +160,7 @@ class SubscriptionEmailParser
             }
         }
 
-        $display = trim(preg_replace(
+        $display = $this->cleanDisplayName(preg_replace(
             '/\b(team|support|billing|receipts?|notifications?|no[- ]?reply|noreply|info)\b/iu',
             '',
             $display
@@ -182,14 +182,58 @@ class SubscriptionEmailParser
 
         return null;
     }
-        // Atrod pirmo pazīstamo pakalpojuma nosaukumu tekstā
+
+    // Sūtītāja vārds bez <adreses>, pēdiņām un juridiskajiem piedēkļiem (Limited, Inc...)
+    private function cleanDisplayName(string $value): string
+    {
+        $value = preg_replace('/<[^>]*>?/', ' ', $value);
+        $value = trim($value, " \t\"'<>,");
+
+        do {
+            $before = $value;
+            $value = trim(preg_replace(
+                '/[\s,]+(?:ireland|limited|ltd|inc|llc|gmbh|sia|pbc|plc|bv|ab|oy|as)\.?$/iu',
+                '',
+                $value
+            ), " \t\"',");
+        } while ($value !== $before && $value !== '');
+
+        return $value;
+    }
+
+    // Čeku pozīcija, piemēram, "Dec 7, 2026-Jan 7, 2027 Claude Pro Qty 1 EUR18.00"
+    private function nameFromLineItem(string $text): ?string
+    {
+        if (!preg_match('/(.{1,80}?)\s+Qty\s*\d+/su', $text, $m)) {
+            return null;
+        }
+
+        $before = trim($m[1]);
+        if (preg_match('/^.*\b(?:19|20)\d{2}\s+(.+)$/su', $before, $y)) {
+            $before = trim($y[1]);
+        } else {
+            $lines = array_values(array_filter(array_map('trim', explode("\n", $before))));
+            $before = $lines ? end($lines) : '';
+        }
+
+        $lines = array_values(array_filter(array_map('trim', explode("\n", $before))));
+        $before = $lines ? end($lines) : '';
+
+        if ($before === '' || mb_strlen($before) < 2 || mb_strlen($before) > 40
+            || preg_match('/[€$£@]|^\d+$/u', $before)) {
+            return null;
+        }
+
+        return $before;
+    }
+
+    // Ja sūtītājs nav zināms, meklē pazīstamu pakalpojuma nosaukumu pašā tekstā
     private function nameFromText(string $text): ?string
     {
         $bestPos = null;
         $bestName = null;
 
         foreach (self::KNOWN as $key => $display) {
-            // Īsie nosaukumi (Max, Tet, Bite, Bolt) bieži sakrīt ar parastiem vārdiem
             if (strlen($key) < 5) {
                 continue;
             }
@@ -203,6 +247,7 @@ class SubscriptionEmailParser
 
         return $bestName;
     }
+
     private function nameFromSubject(string $subject): string
     {
         $subject = trim(preg_replace('/^\s*((fwd?|re|pārs)\s*:\s*)+/iu', '', $subject));
@@ -223,8 +268,14 @@ class SubscriptionEmailParser
 
         $best = null;
         $bestScore = -99;
+        $prevEnd = 0;
 
         foreach ($matches as $m) {
+            $start = $m[0][1];
+            $labelFrom = max($prevEnd, $start - 50);
+            $tail = rtrim(strtolower(substr($text, $labelFrom, $start - $labelFrom)), " \t\n:-");
+            $prevEnd = $start + strlen($m[0][0]);
+
             $raw = ($m[1][1] ?? -1) >= 0 && $m[1][0] !== '' ? $m[1][0] : ($m[2][0] ?? '');
             $pos = $m[0][1];
             $value = $this->normalizeNumber($raw);
@@ -251,6 +302,17 @@ class SubscriptionEmailParser
             }
             if (preg_match('/(discount|atlaide|saved|save)/iu', $context)) {
                 $score -= 2;
+            }
+
+            // Tiešā zīmīte tieši pirms summas (tikai kopš iepriekšējās summas)
+            if (preg_match('/(?:excl(?:uding|\.)?\s+(?:tax|vat)|before\s+(?:tax|vat)|bez\s+pvn|sub\s?total|starpsumma)$/iu', $tail)) {
+                $score -= 2;
+            } elseif (preg_match('/\b(?:vat|pvn|tax|nodok\w*)\b/iu', $tail)) {
+                $score -= 3;
+            } elseif (preg_match('/(?:amount paid|total paid|paid|amount due|total due|amount charged|total charged|charged|apmaksāts|apmaksai|kopā)$/iu', $tail)) {
+                $score += 4;
+            } elseif (preg_match('/\btotal$/iu', $tail)) {
+                $score += 3;
             }
 
             if ($score > $bestScore) {
